@@ -1,16 +1,89 @@
-# React + Vite
+# Catalogue Produits — Front-end
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Description
 
-Currently, two official plugins are available:
+Application web de gestion d'un catalogue de produits développée avec React et Vite, connectée à une API REST Node.js, Express et MongoDB.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Technologies utilisées
 
-## React Compiler
+- React
+- Vite
+- React Router
+- JavaScript
+- CSS
+- JWT
+- Vitest
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Fonctionnalités
 
-## Expanding the Oxlint configuration
+- Affichage du catalogue de produits.
+- Recherche, filtrage, tri et pagination.
+- Consultation des détails d'un produit.
+- Inscription et authentification des utilisateurs.
+- Gestion du panier et des commandes.
+- Consultation de l'historique des commandes.
+- Espace administrateur : ajout, modification et suppression des produits.
+- Protection des routes selon le rôle de l'utilisateur.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Installation
+
+Cloner le dépôt :
+
+```bash
+git clone https://github.com/aya-2007/catalogue-produits-front.git
+cd catalogue-produits-front
+npm install
+```
+
+## Configuration
+
+Créer un fichier .env à partir du fichier .env.example.
+
+```env
+VITE_API_URL=http://localhost:3000/api/v1
+```
+
+Le serveur Back-end doit être démarré avant d'utiliser l'application.
+
+## Lancement
+
+```bash
+npm run dev
+```
+
+Application accessible sur : http://localhost:5173
+
+## Tests
+
+```bash
+npm test -- --run
+```
+
+Les tests automatisés vérifient les appels API, la protection des routes et l'affichage du catalogue.
+
+## Structure du projet
+
+```text
+src/
+├── assets/
+├── components/
+├── context/
+├── pages/
+├── services/
+├── test/
+├── App.jsx
+├── index.css
+└── main.jsx
+```
+
+## Sécurité
+
+L'authentification repose sur un jeton JWT. Les routes protégées nécessitent une connexion et l'espace administrateur est réservé aux utilisateurs ayant le rôle admin.
+
+## Dépôt Back-end
+
+https://github.com/aya-2007/catalogue-produits-api
+
+## Projet académique
+
+TP Catalogue Produits — Partie 2 : intégration Front-end et Back-end.
