@@ -1,5 +1,12 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'
-const TOKEN_KEY = 'token'
+const API_URL =
+  import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'
+
+// Access token conserve uniquement en memoire
+let accessToken = null
+let refreshPromise = null
+
+// Supprimer l'ancien token stocke avant le bonus
+localStorage.removeItem('token')
 
 export class ApiError extends Error {
   constructor(status, message, errors = []) {
@@ -9,11 +16,17 @@ export class ApiError extends Error {
   }
 }
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY)
-export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token)
-export const clearToken = () => localStorage.removeItem(TOKEN_KEY)
+export const getToken = () => accessToken
 
-// Message clair selon le code HTTP
+export const setToken = (token) => {
+  accessToken = token
+}
+
+export const clearToken = () => {
+  accessToken = null
+}
+
+// Messages selon le code HTTP
 function messageFor(status, data) {
   if (status === 400) {
     const details = (data?.errors || [])
@@ -38,7 +51,36 @@ function messageFor(status, data) {
   return data?.message || 'Erreur du serveur, réessayez plus tard.'
 }
 
-async function request(path, { method = 'GET', body, auth = true } = {}) {
+// Renouvellement automatique du token
+export async function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const data = await request('/auth/refresh', {
+        method: 'POST',
+        auth: false
+      })
+
+      setToken(data.token)
+
+      return data
+    })().finally(() => {
+      refreshPromise = null
+    })
+  }
+
+  return refreshPromise
+}
+
+// Fonction principale des requetes API
+async function request(
+  path,
+  {
+    method = 'GET',
+    body,
+    auth = true,
+    retry = true
+  } = {}
+) {
   const headers = {}
 
   if (body !== undefined)
@@ -55,21 +97,61 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
     response = await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+
+      // Autoriser les cookies HttpOnly
+      credentials: 'include',
+
+      body: body !== undefined
+        ? JSON.stringify(body)
+        : undefined
     })
   } catch {
-    throw new ApiError(0, 'Impossible de joindre le serveur.')
+    throw new ApiError(
+      0,
+      'Impossible de joindre le serveur.'
+    )
   }
 
   if (response.status === 204) return null
 
   const data = await response.json().catch(() => null)
 
+  // Si le token a expire, essayer de le renouveler
+  if (response.status === 401 && auth && retry) {
+    try {
+      // Eviter un renouvellement inutile si une autre
+      // requete a deja obtenu un nouveau token
+      if (!getToken() || getToken() === token) {
+        await refreshSession()
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        clearToken()
+
+        window.dispatchEvent(
+          new Event('auth:unauthorized')
+        )
+      }
+
+      throw err
+    }
+
+    // Relancer la requete une seule fois
+    return request(path, {
+      method,
+      body,
+      auth,
+      retry: false
+    })
+  }
+
   if (!response.ok) {
-    // Session expirée : déconnexion automatique
-    if (response.status === 401 && auth && token) {
+    if (response.status === 401 && auth) {
       clearToken()
-      window.dispatchEvent(new Event('auth:unauthorized'))
+
+      window.dispatchEvent(
+        new Event('auth:unauthorized')
+      )
     }
 
     throw new ApiError(
@@ -98,7 +180,24 @@ export const register = (nom, email, password) =>
     auth: false
   })
 
-export const getMe = () => request('/auth/me')
+export const getMe = () =>
+  request('/auth/me')
+
+export async function logout() {
+  // Attendre un renouvellement deja en cours
+  if (refreshPromise) {
+    await refreshPromise.catch(() => {})
+  }
+
+  try {
+    return await request('/auth/logout', {
+      method: 'POST',
+      auth: false
+    })
+  } finally {
+    clearToken()
+  }
+}
 
 // ---- Produits
 
@@ -109,22 +208,31 @@ export function getProducts({
   q = '',
   sort = ''
 } = {}) {
-  const params = new URLSearchParams({ page, limit })
+  const params = new URLSearchParams({
+    page,
+    limit
+  })
 
   if (category) params.set('category', category)
   if (q) params.set('q', q)
   if (sort) params.set('sort', sort)
 
-  return request(`/products?${params}`, { auth: false })
+  return request(`/products?${params}`, {
+    auth: false
+  })
 }
 
 export const getProduct = (id) =>
-  request(`/products/${id}`, { auth: false })
+  request(`/products/${id}`, {
+    auth: false
+  })
 
 export async function getCategories() {
-  return (await request('/products/categories', {
-    auth: false
-  })).data
+  return (
+    await request('/products/categories', {
+      auth: false
+    })
+  ).data
 }
 
 export const createProduct = (product) =>

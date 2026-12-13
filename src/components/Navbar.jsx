@@ -5,6 +5,9 @@ import { useAuth } from '../context/AuthContext'
 export default function Navbar() {
   const { totalItems } = useCart()
   const { user, isAdmin, logout } = useAuth()
+  async function handleLogout() {
+  await logout()
+}
 
   return (
     <nav className="navbar">
@@ -39,7 +42,7 @@ export default function Navbar() {
         )}
 
         {user && (
-          <button className="nav-button" onClick={logout}>
+          <button className="nav-button" onClick={handleLogout}>
             Déconnexion ({user.nom})
           </button>
         )}

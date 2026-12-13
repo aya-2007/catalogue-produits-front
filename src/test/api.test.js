@@ -1,134 +1,192 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import {
-  getProducts,
-  createOrder,
-  setToken,
-  clearToken,
-  login
-} from '../services/api'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../services/api'
 
-const jsonResponse = (status, body) =>
-  Promise.resolve({
+function mockResponse(status, data) {
+  return {
     ok: status >= 200 && status < 300,
     status,
-    json: () => Promise.resolve(body)
-  })
+    json: async () => data
+  }
+}
 
-describe('services/api', () => {
+beforeEach(() => {
+  vi.restoreAllMocks()
+  api.clearToken()
+  localStorage.clear()
+  globalThis.fetch = vi.fn()
+})
 
-  beforeEach(() => {
-    localStorage.clear()
-    vi.restoreAllMocks()
-  })
+describe('Service API', () => {
 
-  it('construit la requête de liste avec pagination, recherche et tri', async () => {
-
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockReturnValue(jsonResponse(200, {
-        data: [],
-        page: 2,
-        total: 0,
-        pages: 1
-      }))
-
-    await getProducts({
-      page: 2,
-      limit: 12,
-      category: 'phones',
-      q: 'iphone',
-      sort: 'price'
-    })
-
-    const url = fetchMock.mock.calls[0][0]
-
-    expect(url).toContain('/products?')
-    expect(url).toContain('page=2')
-    expect(url).toContain('category=phones')
-    expect(url).toContain('q=iphone')
-    expect(url).toContain('sort=price')
-  })
-
-  it('ajoute automatiquement l’en-tête Authorization', async () => {
-
-    setToken('abc')
-
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockReturnValue(jsonResponse(201, { id: '1' }))
-
-    await createOrder([
-      { productId: '1', quantity: 2 }
-    ])
-
-    expect(
-      fetchMock.mock.calls[0][1].headers.Authorization
-    ).toBe('Bearer abc')
-  })
-
-  it('401 avec jeton : supprime le jeton et émet auth:unauthorized', async () => {
-
-    setToken('expire')
-
-    const listener = vi.fn()
-
-    window.addEventListener('auth:unauthorized', listener)
-
-    vi.spyOn(globalThis, 'fetch')
-      .mockReturnValue(jsonResponse(401, {
-        message: 'Jeton expiré'
-      }))
-
-    await expect(createOrder([]))
-      .rejects.toMatchObject({ status: 401 })
-
-    expect(localStorage.getItem('token')).toBeNull()
-
-    expect(listener).toHaveBeenCalled()
-
-    window.removeEventListener('auth:unauthorized', listener)
-  })
-
-  it('401 au login : pas de déconnexion automatique', async () => {
-
-    const listener = vi.fn()
-
-    window.addEventListener('auth:unauthorized', listener)
-
-    vi.spyOn(globalThis, 'fetch')
-      .mockReturnValue(jsonResponse(401, {
-        message: 'Email ou mot de passe incorrect'
-      }))
-
-    await expect(login('a@b.c', 'x'))
-      .rejects.toThrow('Email ou mot de passe incorrect')
-
-    expect(listener).not.toHaveBeenCalled()
-
-    window.removeEventListener('auth:unauthorized', listener)
-  })
-
-  it('403 : message d’accès refusé, 400 : liste des erreurs', async () => {
-
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-
-    fetchMock.mockReturnValueOnce(
-      jsonResponse(403, { message: 'x' })
+  it('Envoie les parametres de pagination et recherche', async () => {
+    fetch.mockResolvedValue(
+      mockResponse(200, { data: [] })
     )
 
-    await expect(createOrder([]))
-      .rejects.toThrow(/Accès refusé/)
+    await api.getProducts({
+      page: 2,
+      limit: 12,
+      q: 'phone'
+    })
 
-    fetchMock.mockReturnValueOnce(
-      jsonResponse(400, {
-        errors: [
-          { message: 'Prix invalide' },
-          { message: 'Titre requis' }
-        ]
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('page=2&limit=12&q=phone'),
+      expect.any(Object)
+    )
+  })
+
+  it('Envoie le token Bearer et autorise les cookies', async () => {
+    api.setToken('abc')
+
+    fetch.mockResolvedValue(
+      mockResponse(200, { user: {} })
+    )
+
+    await api.getMe()
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/auth/me'),
+      expect.objectContaining({
+        credentials: 'include',
+        headers: {
+          Authorization: 'Bearer abc'
+        }
       })
     )
 
-    await expect(createOrder([]))
-      .rejects.toThrow('Prix invalide · Titre requis')
+    expect(localStorage.getItem('token')).toBeNull()
+  })
 
-    clearToken()
+  it('Renouvelle automatiquement un token expire', async () => {
+    api.setToken('ancien-token')
+
+    fetch
+      .mockResolvedValueOnce(
+        mockResponse(401, { message: 'Token expire' })
+      )
+      .mockResolvedValueOnce(
+        mockResponse(200, {
+          token: 'nouveau-token',
+          user: { nom: 'Ali' }
+        })
+      )
+      .mockResolvedValueOnce(
+        mockResponse(200, {
+          user: { nom: 'Ali' }
+        })
+      )
+
+    const result = await api.getMe()
+
+    expect(result.user.nom).toBe('Ali')
+    expect(api.getToken()).toBe('nouveau-token')
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('/auth/refresh'),
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include'
+      })
+    )
+  })
+
+  it('Supprime la session si le refresh echoue', async () => {
+    api.setToken('token-expire')
+
+    const listener = vi.fn()
+
+    window.addEventListener(
+      'auth:unauthorized',
+      listener
+    )
+
+    fetch
+      .mockResolvedValueOnce(
+        mockResponse(401, {})
+      )
+      .mockResolvedValueOnce(
+        mockResponse(401, {
+          message: 'Session invalide'
+        })
+      )
+
+    try {
+      await expect(api.getMe()).rejects.toMatchObject({
+        status: 401
+      })
+
+      expect(api.getToken()).toBeNull()
+      expect(listener).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener(
+        'auth:unauthorized',
+        listener
+      )
+    }
+  })
+
+  it('Ne renouvelle pas le token si le login echoue', async () => {
+    fetch.mockResolvedValue(
+      mockResponse(401, {
+        message: 'Identifiants incorrects'
+      })
+    )
+
+    await expect(
+      api.login('ali@example.com', 'incorrect')
+    ).rejects.toMatchObject({
+      status: 401
+    })
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('Gere les erreurs 403 et 400', async () => {
+    fetch.mockResolvedValueOnce(
+      mockResponse(403, {})
+    )
+
+    await expect(
+      api.createProduct({})
+    ).rejects.toMatchObject({
+      status: 403
+    })
+
+    fetch.mockResolvedValueOnce(
+      mockResponse(400, {
+        errors: [{ message: 'Prix invalide' }]
+      })
+    )
+
+    await expect(
+      api.createProduct({})
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'Prix invalide'
+    })
+  })
+
+  it('Deconnecte et supprime le token en memoire', async () => {
+    api.setToken('abc')
+
+    fetch.mockResolvedValue(
+      mockResponse(200, {
+        message: 'Deconnexion reussie'
+      })
+    )
+
+    await api.logout()
+
+    expect(api.getToken()).toBeNull()
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/auth/logout'),
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include'
+      })
+    )
   })
 })

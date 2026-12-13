@@ -1,32 +1,62 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState
+} from 'react'
+
 import * as api from '../services/api'
 
 const AuthContext = createContext()
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  const [loading, setLoading] = useState(!!api.getToken())
+  const [loading, setLoading] = useState(true)
 
-  // Récupérer l'utilisateur au chargement
+  // Restaurer la session au demarrage
   useEffect(() => {
-    if (!api.getToken()) return
+    let active = true
 
-    api.getMe()
-      .then((data) => setUser(data.user))
-      .catch(() => api.clearToken())
-      .finally(() => setLoading(false))
+    api.refreshSession()
+      .then((data) => {
+        if (active) setUser(data.user)
+      })
+      .catch(() => {
+        if (active) {
+          api.clearToken()
+          setUser(null)
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
   }, [])
 
-  // Déconnexion automatique en cas de 401
+  // Session expiree ou invalide
   useEffect(() => {
-    const onUnauthorized = () => setUser(null)
+    const onUnauthorized = () => {
+      api.clearToken()
+      setUser(null)
+    }
 
-    window.addEventListener('auth:unauthorized', onUnauthorized)
+    window.addEventListener(
+      'auth:unauthorized',
+      onUnauthorized
+    )
 
-    return () =>
-      window.removeEventListener('auth:unauthorized', onUnauthorized)
+    return () => {
+      window.removeEventListener(
+        'auth:unauthorized',
+        onUnauthorized
+      )
+    }
   }, [])
 
+  // Connexion
   async function login(email, password) {
     const data = await api.login(email, password)
 
@@ -36,13 +66,25 @@ export function AuthProvider({ children }) {
     return data.user
   }
 
+  // Inscription
   async function register(nom, email, password) {
     await api.register(nom, email, password)
 
     return login(email, password)
   }
 
-  function logout() {
+  // Deconnexion
+  async function logout() {
+    try {
+      await api.logout()
+    } catch (err) {
+      console.error('Erreur de déconnexion :', err)
+      window.alert(
+        'La session serveur n’a pas pu être fermée. Réessayez.'
+      )
+      return
+    }
+
     api.clearToken()
     setUser(null)
   }

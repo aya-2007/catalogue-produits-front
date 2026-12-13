@@ -53,10 +53,13 @@ export default function Admin() {
     loadProducts(1)
   }, [loadProducts])
 
-  function deconnecter() {
-    logout()
+  async function deconnecter() {
+  const success = await logout()
+
+  if (success) {
     navigate('/login')
   }
+}
 
   function changerChamp(event) {
     setForm({
