@@ -1,9 +1,15 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import {
+  BrowserRouter,
+  Routes,
+  Route
+} from 'react-router-dom'
+
 import Navbar from './components/Navbar'
 import ErrorBoundary from './components/ErrorBoundary'
 import ProtectedRoute from './components/ProtectedRoute'
 
+const AdminStats = lazy(() => import('./pages/AdminStats'))
 const Home = lazy(() => import('./pages/Home'))
 const Products = lazy(() => import('./pages/Products'))
 const ProductDetails = lazy(() => import('./pages/ProductDetails'))
@@ -12,6 +18,7 @@ const Login = lazy(() => import('./pages/Login'))
 const Register = lazy(() => import('./pages/Register'))
 const Orders = lazy(() => import('./pages/Orders'))
 const Admin = lazy(() => import('./pages/Admin'))
+const Favorites = lazy(() => import('./pages/Favorites'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 export default function App() {
@@ -33,18 +40,39 @@ export default function App() {
 
             <Route path="/" element={<Home />} />
 
-            <Route path="/produits" element={<Products />} />
+            <Route
+              path="/produits"
+              element={<Products />}
+            />
 
             <Route
               path="/produits/:id"
               element={<ProductDetails />}
             />
 
-            <Route path="/panier" element={<Cart />} />
+            <Route
+              path="/panier"
+              element={<Cart />}
+            />
 
-            <Route path="/login" element={<Login />} />
+            <Route
+              path="/login"
+              element={<Login />}
+            />
 
-            <Route path="/register" element={<Register />} />
+            <Route
+              path="/register"
+              element={<Register />}
+            />
+
+            <Route
+              path="/favoris"
+              element={
+                <ProtectedRoute>
+                  <Favorites />
+                </ProtectedRoute>
+              }
+            />
 
             <Route
               path="/commandes"
@@ -64,7 +92,18 @@ export default function App() {
               }
             />
 
-            <Route path="*" element={<NotFound />} />
+            <Route
+  path="/admin/stats"
+  element={
+    <ProtectedRoute role="admin">
+      <AdminStats />
+    </ProtectedRoute>
+  }
+/>
+            <Route
+              path="*"
+              element={<NotFound />}
+            />
 
           </Routes>
 

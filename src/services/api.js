@@ -206,7 +206,10 @@ export function getProducts({
   limit = 12,
   category = '',
   q = '',
-  sort = ''
+  sort = '',
+  minPrice = '',
+  maxPrice = '',
+  inStock = false
 } = {}) {
   const params = new URLSearchParams({
     page,
@@ -216,6 +219,15 @@ export function getProducts({
   if (category) params.set('category', category)
   if (q) params.set('q', q)
   if (sort) params.set('sort', sort)
+
+  if (minPrice !== '')
+    params.set('minPrice', minPrice)
+
+  if (maxPrice !== '')
+    params.set('maxPrice', maxPrice)
+
+  if (inStock)
+    params.set('inStock', 'true')
 
   return request(`/products?${params}`, {
     auth: false
@@ -263,3 +275,54 @@ export const createOrder = (items) =>
 export async function getOrders() {
   return (await request('/orders')).data
 }
+// ---- Avis
+
+export function getReviews(id, cursor = null) {
+  const params = new URLSearchParams({
+    limit: 10
+  })
+
+  if (cursor) params.set('cursor', cursor)
+
+  return request(`/products/${id}/reviews?${params}`, {
+    auth: false
+  })
+}
+
+export const createReview = (id, review) =>
+  request(`/products/${id}/reviews`, {
+    method: 'POST',
+    body: review
+  })
+
+export const deleteReview = (id) =>
+  request(`/reviews/${id}`, {
+    method: 'DELETE'
+  })
+
+// ---- Favoris
+
+export async function getFavorites() {
+  return (await request('/users/me/favorites')).data
+}
+
+export const addFavorite = (productId) =>
+  request(`/users/me/favorites/${productId}`, {
+    method: 'POST'
+  })
+
+export const removeFavorite = (productId) =>
+  request(`/users/me/favorites/${productId}`, {
+    method: 'DELETE'
+  })
+
+// ---- Statistiques
+
+export const getTopCustomers = () =>
+  request('/stats/top-customers')
+
+export const getSalesByCategory = () =>
+  request('/stats/sales-by-category')
+
+export const getMonthlyRevenue = () =>
+  request('/stats/monthly-revenue')

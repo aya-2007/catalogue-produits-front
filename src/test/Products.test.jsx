@@ -9,6 +9,11 @@ import { BrowserRouter } from 'react-router-dom'
 import Products from '../pages/Products'
 import { CartProvider } from '../context/CartContext'
 
+vi.mock('../components/FavoriteButton', () => ({
+  default: () => null
+}))
+
+
 vi.mock('../services/api', () => ({
 
   getCategories: vi.fn().mockResolvedValue([
@@ -23,7 +28,7 @@ vi.mock('../services/api', () => ({
         title: 'iPhone',
         price: 999,
         category: 'phones',
-        thumbnail: ''
+        thumbnail: '/test.png'
       }
     ],
     page: 1,
